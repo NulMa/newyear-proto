@@ -1,4 +1,23 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>신년 웹게임 프로토타입</title></head>
-<body><h1>신년 웹게임 프로토타입</h1><p>G1 deploy check</p></body></html>
+<title>신년 웹게임 프로토타입</title>
+<link rel="stylesheet" href="shared/base.css">
+<style>
+body{overflow:auto;padding:32px 20px}
+h1{margin-bottom:6px}p.sub{color:#99a;margin-bottom:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;max-width:1000px}
+a.card{display:block;padding:18px;border-radius:12px;background:#161b36;color:#eef;text-decoration:none;border:1px solid #2a3060}
+a.card:hover{border-color:#d9442b}
+a.card b{display:block;font-size:18px;margin-bottom:8px}
+a.card span{color:#aab;font-size:14px;line-height:1.5}
+</style></head>
+<body>
+<h1>🎆 신년 웹게임 프로토타입</h1>
+<p class="sub">재미 검증용. 리소스는 박스, UI는 최소한만.</p>
+<div class="grid">
+<a class="card" href="p1-fireworks/"><b>1. 내가 그리는 불꽃놀이</b><span>그림을 그리면 그 모양대로 불꽃이 터진다. 그리기 에디터 → 결과 쇼.</span></a>
+<a class="card" href="p2-subway/"><b>2. 지옥철 사람 피하기</b><span>앞사람에 맞는 대사를 눌러 지나간다. 틀리면 찌그러진다. 3인칭 등 뒤 시점.</span></a>
+<a class="card" href="p3-photo/"><b>3. 여자친구 인생샷</b><span>포즈·눈 뜸·해돋이까지 맞추고, 지나가는 사람은 피해서 셔터를 누른다.</span></a>
+<a class="card" href="p4-money/"><b>4. 용돈은 넣어두세요</b><span>사양할수록 금액이 오른다. 너무 버티면 "그럼 말고~" 하고 사라진다.</span></a>
+</div>
+</body></html>
