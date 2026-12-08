@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2. 지옥철 사람 피하기</title>
+<link rel="stylesheet" href="../shared/base.css">
+<style>
+canvas{display:block}
+#top{top:10px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+#score{font-size:28px;font-weight:700;text-shadow:0 2px 4px #000}
+#timer{width:min(60vw,360px);height:10px;background:#0008;border-radius:5px;overflow:hidden}
+#timer div{height:100%;width:100%;background:#ffcf3a}
+#btns{bottom:16px;left:0;right:0;display:flex;gap:10px;justify-content:center;padding:0 10px}
+#btns button{flex:1;max-width:200px;padding:18px 8px;font-size:17px;font-weight:700;border:3px solid #0006}
+#btns button small{display:block;font-size:11px;opacity:.6;font-weight:400}
+#b0{background:#2f6bd9}#b1{background:#d9442b}#b2{background:#c9a21a}
+#legend{font-size:14px;line-height:1.8;text-align:left;background:#0006;padding:12px 16px;border-radius:8px}
+.chip{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+</style></head>
+<body>
+<a class="back" href="../">← 목록</a>
+<div id="top" class="hud"><div id="score">0</div><div id="timer"><div></div></div></div>
+<div id="btns" class="hud">
+  <button id="b0">지나갈게요<small>1 / A</small></button>
+  <button id="b1">죄송합니다<small>2 / S</small></button>
+  <button id="b2"><span id="b2label">잠시만요~</span><small>3 / D</small></button>
+</div>
+
+<div id="start" class="overlay">
+  <h1>🚇 지옥철 사람 피하기</h1>
+  <div id="legend">
+    <div><span class="chip" style="background:#2f6bd9"></span>등 돌린 사람 (백팩) → <b>지나갈게요</b></div>
+    <div><span class="chip" style="background:#d9442b"></span>나를 보는 사람 (부딪힘) → <b>죄송합니다</b></div>
+    <div><span class="chip" style="background:#c9a21a"></span>통화 중 + 캐리어 → <b>내 대사</b></div>
+  </div>
+  <label>내 대사 (3번 버튼): <input id="custom" maxlength="10" value="잠시만요~"></label>
+  <button class="primary" id="startBtn">출발</button>
+</div>
+<div id="over" class="overlay hidden">
+  <h1 id="overTitle">찌그러졌다</h1>
+  <div id="overScore"></div>
+  <button class="primary" id="retry">다시</button>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<script type="module" src="main.js"></script>
+</body></html>
