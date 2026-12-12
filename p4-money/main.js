@@ -1,14 +1,18 @@
 // p4 용돈은 넣어두세요ㅎ — 팀원 제안서 반영판 (docs/기획_p4_용돈.md)
 // 목표 3택 → 친척 5명 사양/받기 → 목표 달성 시 다음 스테이지(기믹 3택) → 실패/완주 시 점수·리더보드
-import { STAGES, MAX_STEP, GOALS1, GIMMICKS, LINES, STAR_LINES, failAt, incAt, nextGoals, lineup, score } from './rules.js';
+import { STAGES, MAX_STEP, GOALS1, GIMMICKS, LINES, failAt, incAt, nextGoals, lineup, score } from './rules.js';
 import * as view from './scene.js';
-import { sfx } from '../shared/audio.js';
+import { sfx, mountSoundPanel } from '../shared/audio.js';
+import { pixelLayer } from '../shared/pfx.js';
+import { online, submit, top, rankOf, nickname, escapeHtml } from '../shared/board.js';
+const GAME = 'p4-money';
 
 const $ = id => document.getElementById(id);
 const W = n => n.toLocaleString('ko-KR') + ' W';
 const pct = p => (p * 100 >= 10 ? (p * 100).toFixed(0) : (p * 100).toFixed(1)) + '%';
 /** 운빨 확률 표기: 아주 작은 값도 의미 있게 */
-const luckPct = p => { const v = p * 100; return v >= 1 ? v.toFixed(1) + '%' : v >= 0.01 ? v.toFixed(3) + '%' : v.toExponential(2) + '%'; };
+// 아주 작은 확률도 지수 표기(3e-3) 없이 소수로 보여 준다. 1% 미만이면 "약 N분의 1"을 덧붙인다
+const luckPct = p => { const v = p * 100; if (v >= 1) return v.toFixed(1) + '%'; const d = v.toLocaleString('en', { maximumSignificantDigits: 2, maximumFractionDigits: 20 }); return `${d}% (약 ${Math.round(1 / Math.max(p, 1e-12)).toLocaleString()}분의 1)`; };
 const params = new URLSearchParams(location.search);
 const TIER_NAME = ['下', '中', '上'], TIER_COLOR = ['#1fa35a', '#f2a01d', '#e0442e'];
 
@@ -39,7 +43,7 @@ function showPick(opts, title, sub) {
 }
 
 function startStage(o) {
-  Object.assign(G, { goal: o.goal, item: o.item, tier: o.tier, gimmick: o.gimmick });
+  Object.assign(G, { goal: o.goal, item: o.item, tier: o.tier, gimmick: params.has('star') ? 'star' : o.gimmick });   // ?star 는 테스트용
   const ctx = { stage: G.stage, goal: G.goal, gimmick: G.gimmick, tier: G.tier, order: params.get('order') };
   S = { ctx, list: lineup(ctx), idx: 0, wallet: 0, luck: 1 };
   $('relTotal').textContent = S.list.length;
@@ -53,13 +57,20 @@ async function nextRelative() {
   const { rel, base } = S.list[S.idx];
   R = { rel, base, amount: base, step: 0, state: 'offer', luck: 1, marks: [] };
   $('relN').textContent = S.idx + 1;
-  $('relName').textContent = rel.name; $('relStatus').textContent = rel.status;
+  $('relName').textContent = rel.name; $('relStatus').textContent = rel.tag ? `${rel.tag} · ${rel.status}` : rel.status;
+  pfx.clear(); pfxBack.clear();
   $('pfp').src = portraits[rel.model] || '';
   if (!portraits[rel.model]) view.portrait(rel.model).then(u => { portraits[rel.model] = u; if (R.rel === rel) $('pfp').src = u; });
-  say(rel.star ? STAR_LINES[0] : LINES[0]);
-  await view.setRelative(rel.model);
+  say((rel.lines || LINES)[0]);
+  await view.setRelative(rel.model, rel);
+  talk('talk', 3);
   view.setBills(R.amount);
-  if (rel.star) sfx.play('clear', { rate: 1.3 });
+  if (rel.star) {   // 슈퍼스타 등장: 금빛 후광 + 폭죽 + 환호
+    sfx.play('clear', { rate: 1.3 });
+    pfxBack.play('sunburst', { u: 0.42, v: 0.36, light: 1.3 });
+    pfx.play('confetti', { u: 0.5, v: 0.97 });
+    if (base >= G.goal * 0.3) setTimeout(() => pfx.play('firework', { u: 0.5, v: 0.45 }), 500);
+  }
   render();
 }
 
@@ -68,14 +79,15 @@ function refuse() {
   const p = failAt(R.rel, R.step, S.ctx), inc = incAt(R.rel, R.step, R.base);
   if (Math.random() < p) {
     R.state = 'lost'; R.luck *= p; R.marks.push('x');
-    say(R.rel.lose);
+    say(R.rel.lose); talk('sad', 3);
     view.fx.leave();
     sfx.play('error'); sfx.play('drop', { delay: 0.15 });
     return finishRelative(0, R.amount + inc);
   }
   R.luck *= 1 - p; R.amount += inc; R.step++; R.marks.push('ok');
-  const lines = R.rel.star ? STAR_LINES : LINES;
+  const lines = R.rel.lines || LINES;
   say(lines[Math.min(R.step, lines.length - 1)]);
+  talk('urge', 3 + Math.min(4, R.step));
   view.fx.shake(); view.setBills(R.amount);
   const big = inc >= G.goal * 0.1;
   sfx.play(big ? 'chips_big' : ['chip1', 'chip2', 'chip3'][R.step % 3], { rate: 1 + R.step * 0.06, vol: 0.9 });
@@ -89,7 +101,7 @@ function take() {
   const doubled = G.gimmick === 'double7' && R.step >= 7;
   if (doubled) got *= 2;
   say(doubled ? '7번이나?! 그 근성에 두 배다!!' : R.step === 0 ? '그래, 착하다~' : R.step >= 5 ? '아이고 이 녀석… 진작 받을 것이지!' : '진작 받을 것이지~');
-  view.fx.joy();
+  view.fx.joy(); talk('happy', 4);
   sfx.play('coins', { vol: 0.9 }); if (got >= G.goal * 0.2) sfx.play('chips_big', { delay: 0.2 });
   coinBurst(Math.min(60, 8 + Math.round(got / G.goal * 60)));
   finishRelative(got, 0);
@@ -111,7 +123,7 @@ function endStage() {
   R = null; render();
   if (S.wallet >= G.goal) {
     G.cleared++; G.stage++;
-    sfx.play('clear');
+    sfx.play('clear'); pfx.play('confetti', { u: 0.5, v: 0.97 });
     const msg = `🎉 ${G.item} 구매 성공!<div class="luck">당신은 <b>${luckPct(S.luck)}</b>의 확률로 용돈을 쟁취했습니다!</div>`;
     toast(msg, 2400);
     setTimeout(() => {
@@ -134,6 +146,10 @@ function endGame(won) {
     ? `당신은 ${luckPct(G.luck)}의 확률로 모든 용돈을 쟁취했습니다!`
     : `당신은 ${luckPct(S.luck)}의 확률로 용돈 획득에 실패했습니다!`;
   $('board').innerHTML = boardHtml(board.list, board.mine);
+  G.entry = { score: sc, cleared: G.cleared, total: G.total };
+  $('submitRow').classList.toggle('hidden', !online || sc <= 0);   // 0점은 등록하지 않는다
+  $('submitBtn').disabled = false; $('nick').value = nickname.get();
+  showWorld($('worldBoard'));
   $('end').classList.remove('hidden');
   G.shareText = `🧧 용돈은 넣어두세요ㅎ\n${G.cleared}스테이지 클리어 · 총 ${W(G.total)} · 점수 ${sc.toLocaleString()}\n운빨: ${won ? luckPct(G.luck) : luckPct(S.luck)} 확률의 결과\n너는 얼마나 깼어?`;
 }
@@ -147,7 +163,31 @@ function saveBoard(entry) {
 }
 function boardHtml(list, mine = -1) {
   if (!list.length) return '';
-  return `<div>🏅 이 기기 TOP 10</div><ol>${list.map((e, i) => `<li class="${i === mine ? 'me' : ''}">${e.score.toLocaleString()}점 · ${e.cleared}스테이지 · ${W(e.total)}</li>`).join('')}</ol>`;
+  return `<div>📱 이 기기 TOP 10</div><ol>${list.map((e, i) => `<li class="${i === mine ? 'me' : ''}">${e.score.toLocaleString()}점 · ${e.cleared}스테이지 · ${W(e.total)}</li>`).join('')}</ol>`;
+}
+
+// ---------- 온라인 순위표 (서버 설정이 있을 때만) ----------
+async function showWorld(el, mine) {
+  if (!online) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div>🌏 전체 TOP 10</div><div style="opacity:.6;font-size:13px">불러오는 중…</div>';
+  const list = await top(GAME, 10).catch(() => null);
+  if (!list) { el.innerHTML = '<div>🌏 전체 순위를 불러오지 못했어요</div>'; return; }
+  if (!list.length) { el.innerHTML = '<div>🌏 전체 TOP 10</div><div style="opacity:.7;font-size:13px">아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!</div>'; return; }
+  el.innerHTML = `<div>🌏 전체 TOP 10</div><ol>${list.map(e => `<li class="${mine && e.name === mine.name && e.score === mine.score ? 'me' : ''}">${escapeHtml(e.name)} · ${(+e.score).toLocaleString()}점 · ${e.cleared}스테이지</li>`).join('')}</ol>`;
+}
+async function registerScore() {
+  const name = nickname.set($('nick').value);
+  if (!name) { toast('닉네임을 적어 주세요', 1200); $('nick').focus(); return; }
+  $('submitBtn').disabled = true;
+  const ok = await submit(GAME, { name, ...G.entry }).catch(() => false);
+  if (!ok) { $('submitBtn').disabled = false; toast('등록하지 못했어요. 잠시 후 다시 시도해 주세요', 1600); return; }
+  const rank = await rankOf(GAME, G.entry.score).catch(() => null);
+  sfx.play('clear'); pfx.play('confetti', { u: 0.5, v: 0.97 });
+  toast(rank ? `🌏 전체 <b>${rank}등</b>으로 등록했어요!` : '등록했어요!', 1800);
+  $('submitRow').classList.add('hidden');
+  if (rank) G.shareText += `
+(전체 ${rank}등!)`;
+  showWorld($('worldBoard'), { name, score: G.entry.score });
 }
 
 // ---------- 화면 ----------
@@ -222,9 +262,13 @@ addEventListener('keydown', e => {
   if (e.key === '1') refuse();
   if (e.key === '2' || e.key === ' ') { e.preventDefault(); take(); }
 });
-$('mute').textContent = sfx.muted ? '🔇' : '🔊';
-$('mute').onclick = () => { $('mute').textContent = sfx.toggleMute() ? '🔇' : '🔊'; };
-$('startBtn').onclick = () => { sfx.unlock(); sfx.bgm('bgm_money'); sfx.play('click'); $('title').classList.add('hidden'); newGame(); };
+mountSoundPanel($('mute'));
+const pfx = pixelLayer($('pfx'), 220), pfxBack = pixelLayer($('pfxBack'), 150);   // 앞(꽃가루·불꽃) / 인물 뒤(후광)
+// 친척 반응 옹알이 (버튼을 누르는 순간 친척이 반응하는 느낌)
+function talk(mood, n) { const v = R?.rel?.voice; if (v) sfx.voice(v[0], { pitch: v[1], n, mood }); }
+$('startBtn').onclick = () => { sfx.unlock(); sfx.bgm('bgm_cakewalk'); sfx.play('click'); $('title').classList.add('hidden'); newGame(); };
+$('submitBtn').onclick = registerScore;
+$('nick').addEventListener('keydown', e => { if (e.key === 'Enter') registerScore(); });
 $('retry').onclick = () => { sfx.play('click'); $('end').classList.add('hidden'); newGame(); };
 $('share').onclick = async () => {
   const data = { title: '용돈은 넣어두세요ㅎ', text: G.shareText, url: location.href.split('?')[0] };
@@ -236,9 +280,11 @@ $('share').onclick = async () => {
 (async () => {
   $('titleBoard').innerHTML = `<div id="board" style="margin-top:6px">${boardHtml(loadBoard())}</div>`;
   if (!loadBoard().length) $('titleBoard').innerHTML = '';
+  if (online) { $('titleBoard').innerHTML = '<div class="board" id="titleWorld" style="margin-top:6px"></div>'; showWorld($('titleWorld')); }
   $('startBtn').disabled = true; $('loading').textContent = '친척들이 오는 중…';
   G = { stage: 0, goal: 1, item: '', total: 0 };
   await view.init($('gl'));
+  sfx.preloadVoices(); pfx.preload(['sunburst', 'confetti', 'firework']);
   sfx.preload(['chip1', 'chip2', 'chip3', 'chips_big', 'coins', 'error', 'drop', 'clear', 'click', 'select']);
   $('loading').textContent = ''; $('startBtn').disabled = false;
 })();

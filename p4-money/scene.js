@@ -7,7 +7,7 @@ const loader = new GLTFLoader();
 const cache = new Map();
 const load = id => { if (!cache.has(id)) cache.set(id, loader.loadAsync(`assets/${id}.glb`)); return cache.get(id); };
 
-let renderer, scene, camera, clock, holder, rel = null, mixer = null, bills = null, hand = null;
+let renderer, scene, camera, clock, holder, rel = null, mixer = null, bills = null, hand = null, spot = null, extras = [];
 let shake = 0, hop = 0, leave = 0, joy = 0;
 const billTex = {};
 
@@ -40,6 +40,9 @@ export async function init(canvas) {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(3, 40), new THREE.MeshLambertMaterial({ color: 0xd9a86c }));
   floor.rotation.x = -Math.PI / 2; scene.add(floor);
   holder = new THREE.Group(); scene.add(holder);
+  // 슈퍼스타 등장용 금빛 핀 조명 (평소엔 꺼 둠)
+  spot = new THREE.SpotLight(0xffd36a, 0, 9, 0.32, 0.5, 1.2); spot.position.set(-0.3, 4.2, 1.2);
+  spot.target.position.set(-0.3, 0.9, 0); scene.add(spot, spot.target);
   billTex[50000] = makeBillTexture(50000, '#e0a52a', '#a8641a');
   billTex[10000] = makeBillTexture(10000, '#3aa38a', '#1d6b5c');
   billTex[1000] = makeBillTexture(1000, '#5f7fd6', '#36509e');
@@ -70,15 +73,38 @@ function prep(model) {
   return model;
 }
 
-export async function setRelative(id) {
+function boneOf(root, re) { let b = null; root.traverse(o => { if (!b && o.isBone && re.test(o.name)) b = o; }); return b; }
+// 선글라스: 머리 뼈에 붙이는 검은 렌즈 두 개 + 다리
+function shades() {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.6, roughness: 0.2 });
+  for (const sx of [-1, 1]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.045, 0.012), m); l.position.set(sx * 0.045, 0, 0); g.add(l); }
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.01, 0.01), m); g.add(bridge);
+  return g;
+}
+
+/** 친척을 세운다. opts: { props:[{id, at}], crown, shades, star } — 슈퍼스타는 소품·왕관·선글라스·핀 조명 */
+export async function setRelative(id, opts = {}) {
   const g = await load(id);
   if (rel) holder.remove(rel);
+  for (const e of extras) holder.remove(e); extras = [];
+  spot.intensity = opts.star ? 60 : 0;
   rel = prep(SkeletonUtils.clone(g.scene));
   rel.position.set(-0.25, 0, 0); rel.rotation.y = 0.15;
   holder.add(rel);
   mixer = new THREE.AnimationMixer(rel);
   const idle = g.animations.find(a => a.name === 'Idle');
   if (idle) mixer.clipAction(idle).play();
+  for (const p of opts.props || []) {
+    const o = (await load(p.id)).scene.clone(true); o.position.set(...p.at); o.rotation.y = 0.3;
+    holder.add(o); extras.push(o);
+  }
+  const head = boneOf(rel, /Head$/);
+  if (head) {
+    rel.updateMatrixWorld(true);
+    const hs = 1 / head.getWorldScale(new THREE.Vector3()).y;   // 뼈 스케일을 상쇄해 실제 미터로 붙인다
+    if (opts.shades) { const sh = shades(); sh.scale.setScalar(hs); sh.position.set(0, 0.075 * hs, 0.1 * hs); head.add(sh); }
+    if (opts.crown) { const c = (await load(opts.crown)).scene.clone(true); c.scale.setScalar(0.75 * hs); c.position.set(0, 0.2 * hs, 0); c.rotation.z = 0.15; head.add(c); }
+  }
   holder.position.set(0, 0, 0); holder.rotation.y = 0; leave = 0; joy = 0;
 }
 
